@@ -1,0 +1,13 @@
+{
+  "default": "qwen",
+  "models": {
+    "qwen":        { "cmd": "qwen-ask",   "args": ["--turbo"], "desc": "Qwen Turbo — fast, cheap" },
+    "qwen-plus":   { "cmd": "qwen-ask",   "args": ["--plus"],  "desc": "Qwen Plus — balanced" },
+    "qwen-max":    { "cmd": "qwen-ask",   "args": ["--max"],   "desc": "Qwen Max — most capable Qwen" },
+    "gemini":      { "cmd": "gemini-ask", "args": ["--flash"], "desc": "Gemini Flash — fast, free tier" },
+    "gemini-pro":  { "cmd": "gemini-ask", "args": ["--pro"],   "desc": "Gemini Pro — complex reasoning" },
+    "kimi":        { "cmd": "kimi-ask",   "args": [],          "desc": "Kimi K2 — multilingual" },
+    "gpt4":        { "cmd": "gpt4-ask",   "args": [],          "desc": "OpenAI GPT-4 class" },
+    "openrouter":  { "cmd": "or-ask",     "args": [],          "desc": "Any OpenRouter model" }
+  }
+}
