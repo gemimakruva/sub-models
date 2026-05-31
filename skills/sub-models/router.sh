@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# sub-models router — delegate a task to a cheaper LLM wrapper.
+# Usage: router.sh <model> [task...]    (task may also come from stdin)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG="${SUBMODELS_CONFIG:-$SCRIPT_DIR/config.json}"
+
+# Let callers/tests shim wrappers by prepending a bin dir to PATH.
+if [ -n "${SUBMODELS_BIN:-}" ]; then
+  PATH="$SUBMODELS_BIN:$PATH"
+fi
+
+die() { echo "❌ $*" >&2; exit 2; }
+
+[ -f "$CONFIG" ] || die "config not found: $CONFIG"
+
+MODEL="${1:-}"
+[ -n "$MODEL" ] || die "usage: router.sh <model> [task]"
+shift || true
+
+# Task from remaining args, else stdin.
+if [ "$#" -gt 0 ]; then
+  TASK="$*"
+else
+  TASK="$(cat)"
+fi
+
+# Resolve cmd + args from config via python3.
+read_field() {
+  python3 - "$CONFIG" "$MODEL" "$1" <<'PY'
+import json,sys
+cfg,model,field=sys.argv[1],sys.argv[2],sys.argv[3]
+d=json.load(open(cfg))
+m=d.get("models",{}).get(model)
+if m is None:
+    print("__MISSING__"); sys.exit(0)
+if field=="cmd":
+    print(m.get("cmd",""))
+elif field=="args":
+    print("\n".join(m.get("args",[])))
+PY
+}
+
+CMD="$(read_field cmd)"
+if [ "$CMD" = "__MISSING__" ] || [ -z "$CMD" ]; then
+  AVAIL="$(python3 -c "import json;print(', '.join(json.load(open('$CONFIG')).get('models',{})))")"
+  die "unknown model '$MODEL'. Available: $AVAIL"
+fi
+
+# Build args array.
+mapfile -t ARGS < <(read_field args)
+
+command -v "$CMD" >/dev/null 2>&1 || die "wrapper '$CMD' not found on PATH"
+
+# Run wrapper; pass flags then task. Exit code propagates.
+exec "$CMD" "${ARGS[@]}" "$TASK"
