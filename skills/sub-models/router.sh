@@ -6,7 +6,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="${SUBMODELS_CONFIG:-$SCRIPT_DIR/config.json}"
 
-# Let callers/tests shim wrappers by prepending a bin dir to PATH.
+# Resolve the wrapper bin dir. Tests/callers may set SUBMODELS_BIN to shim it;
+# otherwise fall back to the repo-relative bin/ (skills/sub-models -> ../../bin),
+# which resolves correctly even when this skill is installed via symlink.
+if [ -z "${SUBMODELS_BIN:-}" ] && [ -d "$SCRIPT_DIR/../../bin" ]; then
+  SUBMODELS_BIN="$(cd "$SCRIPT_DIR/../../bin" && pwd)"
+fi
 if [ -n "${SUBMODELS_BIN:-}" ]; then
   PATH="$SUBMODELS_BIN:$PATH"
 fi
