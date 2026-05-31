@@ -1,0 +1,89 @@
+#!/bin/bash
+# kimi-ask — Kimi K2 CLI Wrapper via OpenRouter
+# Model default: moonshotai/kimi-k2
+# Usage:
+#   kimi-ask "prompt"                     → Kimi K2 (default)
+#   KIMI_MODEL=moonshotai/kimi-k2-thinking kimi-ask "prompt"
+#   echo "prompt" | kimi-ask
+
+_SETTINGS="$HOME/.claude/settings.json"
+API_KEY="${OPENROUTER_API_KEY:-$(python3 -c "import json; d=json.load(open('$_SETTINGS')); print(d.get('env',{}).get('OPENROUTER_API_KEY',''))" 2>/dev/null)}"
+ENDPOINT="https://openrouter.ai/api/v1/chat/completions"
+MODEL="${KIMI_MODEL:-moonshotai/kimi-k2}"
+MAX_TOKENS="${KIMI_MAX_TOKENS:-4096}"
+
+if [ -z "$API_KEY" ]; then
+    echo "Error: OPENROUTER_API_KEY tidak ditemukan di ~/.claude/settings.json"
+    exit 1
+fi
+
+# Determine input
+if [ $# -gt 0 ]; then
+    PROMPT="$*"
+elif [ ! -t 0 ]; then
+    PROMPT=$(cat)
+else
+    echo "Usage: kimi-ask \"prompt\""
+    echo "       echo \"prompt\" | kimi-ask"
+    echo ""
+    echo "Env vars:"
+    echo "  KIMI_MODEL   Override model (default: moonshotai/kimi-k2)"
+    echo ""
+    echo "Available models:"
+    echo "  moonshotai/kimi-k2           (default)"
+    echo "  moonshotai/kimi-latest"
+    echo "  moonshotai/kimi-k2-thinking"
+    exit 1
+fi
+
+if [ -z "$PROMPT" ]; then
+    echo "Error: prompt kosong."
+    exit 1
+fi
+
+# Escape JSON
+ESCAPED=$(python3 -c "import sys, json; print(json.dumps(sys.stdin.read()))" <<< "$PROMPT")
+
+echo ""
+echo "🌙 Kimi K2 (via OpenRouter)..."
+echo "─────────────────────────────"
+
+# POST with streaming, HTTP error handling, and SSE parsing
+HTTP_RESPONSE=$(mktemp)
+HTTP_STATUS=$(curl -s -w "%{http_code}" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "HTTP-Referer: https://makruva.com" \
+  -H "X-Title: Makruva Claude Code" \
+  --max-time 60 \
+  -d "{\"model\":\"$MODEL\",\"max_tokens\":$MAX_TOKENS,\"messages\":[{\"role\":\"user\",\"content\":$ESCAPED}],\"stream\":true}" \
+  -o "$HTTP_RESPONSE" \
+  "$ENDPOINT")
+
+if [[ "$HTTP_STATUS" != "200" ]]; then
+  echo "Error: OpenRouter returned HTTP $HTTP_STATUS" >&2
+  cat "$HTTP_RESPONSE" >&2
+  rm -f "$HTTP_RESPONSE"
+  exit 1
+fi
+
+# Parse SSE stream dari file response
+python3 -c "
+import sys, json
+for line in open('$HTTP_RESPONSE'):
+    line = line.strip()
+    if not line.startswith('data: '):
+        continue
+    data = line[6:]
+    if data == '[DONE]':
+        break
+    try:
+        chunk = json.loads(data)
+        content = chunk.get('choices', [{}])[0].get('delta', {}).get('content', '')
+        if content:
+            print(content, end='', flush=True)
+    except json.JSONDecodeError:
+        pass
+print()
+"
+rm -f "$HTTP_RESPONSE"

@@ -1,0 +1,112 @@
+#!/bin/bash
+# or-ask — OpenRouter CLI Wrapper
+# Akses semua model AI via satu API (OpenAI-compatible)
+# Usage:
+#   or-ask "prompt"                          → DeepSeek V4 Flash (free, default)
+#   or-ask --model google/gemma-4-31b-it:free "prompt"
+#   or-ask --model deepseek/deepseek-v4-pro "prompt"
+#   cat file.md | or-ask [--model ...]
+#   or-ask                                   → interactive mode
+
+_SETTINGS="$HOME/.claude/settings.json"
+API_KEY="${OPENROUTER_API_KEY:-$(python3 -c "import json; d=json.load(open('$_SETTINGS')); print(d.get('env',{}).get('OPENROUTER_API_KEY',''))" 2>/dev/null)}"
+API_URL="https://openrouter.ai/api/v1/chat/completions"
+MODEL="deepseek/deepseek-v4-flash:free"
+
+if [ -z "$API_KEY" ]; then
+    echo "Error: OPENROUTER_API_KEY tidak ditemukan di ~/.claude/settings.json"
+    exit 1
+fi
+
+# Parse flags
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --model|-m)
+            MODEL="$2"
+            shift 2
+            ;;
+        --deepseek)
+            MODEL="deepseek/deepseek-v4-flash:free"
+            shift
+            ;;
+        --gemma)
+            MODEL="google/gemma-4-31b-it:free"
+            shift
+            ;;
+        --nvidia)
+            MODEL="nvidia/nemotron-3-super-120b-a12b:free"
+            shift
+            ;;
+        --mistral)
+            MODEL="mistralai/mistral-small-2603"
+            shift
+            ;;
+        --qwen)
+            MODEL="qwen/qwen3.6-flash"
+            shift
+            ;;
+        -*)
+            echo "Flag tidak dikenal: $1"
+            echo "Gunakan: --model <id>, --deepseek, --gemma, --nvidia, --mistral, --qwen"
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Determine input
+if [ $# -gt 0 ]; then
+    PROMPT="$*"
+elif [ ! -t 0 ]; then
+    PROMPT=$(cat)
+else
+    # Interactive mode
+    echo "┌─ OpenRouter Interactive ($MODEL) ──────────"
+    echo "│ Ketik prompt, Enter dua kali untuk kirim"
+    echo "│ Ctrl+C untuk keluar"
+    echo "└────────────────────────────────────────────"
+    echo ""
+    PROMPT=""
+    while IFS= read -r line; do
+        [ -z "$line" ] && break
+        PROMPT+="$line"$'\n'
+    done
+    PROMPT="${PROMPT%$'\n'}"
+    [ -z "$PROMPT" ] && { echo "Prompt kosong."; exit 0; }
+fi
+
+# Escape JSON
+ESCAPED=$(python3 -c "import json,sys; print(json.dumps(sys.stdin.read())[1:-1])" <<< "$PROMPT" 2>/dev/null || {
+    s="$PROMPT"
+    s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"
+    echo "$s"
+})
+
+echo ""
+echo "⏳ OpenRouter → $MODEL"
+echo ""
+
+RESPONSE=$(curl -s "$API_URL" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "HTTP-Referer: https://makruva.com" \
+  -H "X-Title: Makruva Intelligence" \
+  -d "{
+    \"model\": \"$MODEL\",
+    \"messages\": [{\"role\": \"user\", \"content\": \"$ESCAPED\"}],
+    \"temperature\": 0.7
+  }")
+
+# Parse response
+if echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['choices'][0]['message']['content'])" 2>/dev/null; then
+    echo ""
+elif echo "$RESPONSE" | grep -q '"error"'; then
+    ERR=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); e=d.get('error',{}); print(e.get('message', str(e)))" 2>/dev/null || echo "$RESPONSE")
+    echo "Error: $ERR"
+    exit 1
+else
+    echo "Response: $RESPONSE"
+    exit 1
+fi

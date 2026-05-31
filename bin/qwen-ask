@@ -1,0 +1,103 @@
+#!/bin/bash
+# Qwen Model — Alibaba Cloud DashScope (OpenAI-compatible endpoint)
+# Usage: qwen "your prompt here"
+# Or: cat file.md | qwen
+# Models: qwen-max, qwen-turbo, qwen-plus, qwen-35-flash
+
+_SETTINGS="$HOME/.claude/settings.json"
+API_KEY="${QWEN_API_KEY:-$(python3 -c "import json; d=json.load(open('$_SETTINGS')); print(d.get('env',{}).get('QWEN_API_KEY',''))" 2>/dev/null)}"
+
+# Default model (bisa override dengan env var)
+MODEL="${QWEN_MODEL:-qwen-max}"
+API_URL="https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
+
+if [ -z "$API_KEY" ]; then
+    echo "❌ Error: QWEN_API_KEY not set"
+    echo "   Set di ~/.claude/settings.json atau export QWEN_API_KEY=your_key"
+    exit 1
+fi
+
+# Debug mode
+if [ "$1" = "--debug" ]; then
+    echo "🔍 DEBUG MODE"
+    echo "API_KEY: ${API_KEY:0:10}...${API_KEY: -10}"
+    echo "MODEL: $MODEL"
+    echo "API_URL: $API_URL"
+    exit 0
+fi
+
+# Parse arguments untuk model selection
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --model)
+            MODEL="$2"
+            shift 2
+            ;;
+        --flash)
+            MODEL="qwen-35-flash"
+            shift
+            ;;
+        --turbo)
+            MODEL="qwen-turbo"
+            shift
+            ;;
+        --plus)
+            MODEL="qwen-plus"
+            shift
+            ;;
+        --max)
+            MODEL="qwen-max"
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Handle input dari argument atau stdin
+if [ $# -gt 0 ]; then
+    PROMPT="$@"
+else
+    PROMPT=$(cat)
+fi
+
+# Escape JSON string properly
+escape_json() {
+    local string="$1"
+    string="${string//\\/\\\\}"
+    string="${string//\"/\\\"}"
+    string="${string//$'\n'/\\n}"
+    string="${string//$'\r'/\\r}"
+    string="${string//$'\t'/\\t}"
+    echo "$string"
+}
+
+ESCAPED_PROMPT=$(escape_json "$PROMPT")
+
+# Call Qwen API (OpenAI-compatible format)
+RESPONSE=$(curl -s "$API_URL" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"model\": \"$MODEL\",
+    \"messages\": [
+      {
+        \"role\": \"user\",
+        \"content\": \"$ESCAPED_PROMPT\"
+      }
+    ],
+    \"temperature\": 0.7
+  }")
+
+# Parse response (OpenAI-compatible format)
+if echo "$RESPONSE" | grep -q '"content"'; then
+    echo "$RESPONSE" | python3 -c "import json,sys; resp=json.load(sys.stdin); print(resp['choices'][0]['message']['content'])" 2>/dev/null
+elif echo "$RESPONSE" | grep -q '"error"'; then
+    ERROR=$(echo "$RESPONSE" | python3 -c "import json,sys; resp=json.load(sys.stdin); print(resp.get('error',{}).get('message','Unknown error'))" 2>/dev/null)
+    echo "❌ Error: $ERROR"
+    exit 1
+else
+    echo "📝 Raw response:"
+    echo "$RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$RESPONSE"
+fi

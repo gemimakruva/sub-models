@@ -1,0 +1,134 @@
+#!/bin/bash
+# Google Gemini — OAuth Login or API Key
+# Usage: gemini "your prompt here"
+# Or: cat file.md | gemini
+# Setup: gemini-oauth-setup (untuk OAuth)
+
+_SETTINGS="$HOME/.claude/settings.json"
+_CREDS="$HOME/.config/gcloud/application_default_credentials.json"
+_ADC_CREDS="$HOME/.config/gcloud/application_default_credentials.json"
+
+# Try API key first
+API_KEY="${GEMINI_API_KEY:-$(python3 -c "import json; d=json.load(open('$_SETTINGS')); print(d.get('env',{}).get('GEMINI_API_KEY',''))" 2>/dev/null)}"
+
+# Fallback to OAuth if available
+USE_OAUTH=false
+if [ -z "$API_KEY" ] && [ -f "$_ADC_CREDS" ]; then
+    USE_OAUTH=true
+fi
+
+# Models
+MODEL="${GEMINI_MODEL:-gemini-2.0-flash}"
+API_URL="https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent"
+
+# Error handling
+if [ -z "$API_KEY" ] && [ "$USE_OAUTH" = false ]; then
+    echo "❌ Error: No authentication method found"
+    echo ""
+    echo "Option 1 — OAuth Login (recommended):"
+    echo "   gemini-oauth-setup"
+    echo ""
+    echo "Option 2 — API Key:"
+    echo "   Set GEMINI_API_KEY in ~/.claude/settings.json"
+    echo ""
+    exit 1
+fi
+
+# Debug mode
+if [ "$1" = "--debug" ]; then
+    echo "🔍 DEBUG MODE"
+    echo "AUTH: $([ "$USE_OAUTH" = true ] && echo 'OAuth' || echo 'API Key')"
+    echo "MODEL: $MODEL"
+    echo "API_URL: $API_URL"
+    exit 0
+fi
+
+# Parse arguments untuk model selection
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --model)
+            MODEL="$2"
+            API_URL="https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent"
+            shift 2
+            ;;
+        --flash)
+            MODEL="gemini-2.0-flash"
+            API_URL="https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent"
+            shift
+            ;;
+        --pro)
+            MODEL="gemini-1.5-pro"
+            API_URL="https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent"
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Handle input dari argument atau stdin
+if [ $# -gt 0 ]; then
+    PROMPT="$@"
+else
+    PROMPT=$(cat)
+fi
+
+# Escape JSON string properly
+escape_json() {
+    local string="$1"
+    string="${string//\\/\\\\}"
+    string="${string//\"/\\\"}"
+    string="${string//$'\n'/\\n}"
+    string="${string//$'\r'/\\r}"
+    string="${string//$'\t'/\\t}"
+    echo "$string"
+}
+
+ESCAPED_PROMPT=$(escape_json "$PROMPT")
+
+# Make API call
+if [ "$USE_OAUTH" = true ]; then
+    # OAuth method — get access token from gcloud
+    GCLOUD_BIN="${HOME}/google-cloud-sdk/bin/gcloud"
+    ACCESS_TOKEN=$("$GCLOUD_BIN" auth application-default print-access-token 2>/dev/null)
+    if [ -z "$ACCESS_TOKEN" ]; then
+        echo "❌ OAuth token expired or invalid"
+        echo "   Run: gemini-oauth-setup"
+        exit 1
+    fi
+
+    RESPONSE=$(curl -s "$API_URL?key=abc" \
+      -H "Authorization: Bearer $ACCESS_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"contents\": [{
+          \"parts\": [{
+            \"text\": \"$ESCAPED_PROMPT\"
+          }]
+        }]
+      }")
+else
+    # API Key method
+    RESPONSE=$(curl -s "$API_URL?key=$API_KEY" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"contents\": [{
+          \"parts\": [{
+            \"text\": \"$ESCAPED_PROMPT\"
+          }]
+        }]
+      }")
+fi
+
+# Parse response
+if echo "$RESPONSE" | grep -q '"text"'; then
+    echo "$RESPONSE" | python3 -c "import json,sys; resp=json.load(sys.stdin); print(resp['candidates'][0]['content']['parts'][0]['text'])" 2>/dev/null
+elif echo "$RESPONSE" | grep -q '"error"'; then
+    ERROR=$(echo "$RESPONSE" | python3 -c "import json,sys; resp=json.load(sys.stdin); print(resp.get('error',{}).get('message','Unknown error'))" 2>/dev/null)
+    echo "❌ Error: $ERROR"
+    exit 1
+else
+    echo "📝 Raw response:"
+    echo "$RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$RESPONSE"
+fi

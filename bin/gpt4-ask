@@ -1,0 +1,111 @@
+#!/bin/bash
+# GPT-4 API Wrapper (OpenAI)
+# Usage:
+#   gpt4-ask "prompt"                   → GPT-4o (default)
+#   gpt4-ask --mini "prompt"            → GPT-4o Mini (fast, cheap)
+#   gpt4-ask --41 "prompt"              → GPT-4.1 (latest, most capable)
+#   gpt4-ask --model gpt-4.1 "prompt"   → model spesifik
+#   cat file.md | gpt4-ask [flags]      → stdin input
+#   gpt4-ask [flags]                    → interactive mode
+
+API_KEY="${OPENAI_API_KEY}"
+API_URL="https://api.openai.com/v1/chat/completions"
+MODEL="gpt-4o"
+
+if [ -z "$API_KEY" ]; then
+    echo "Error: OPENAI_API_KEY tidak ditemukan."
+    echo "Pastikan sudah tersimpan di ~/.claude/settings.json"
+    exit 1
+fi
+
+# Parse flags
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --mini)
+            MODEL="gpt-4o-mini"
+            shift
+            ;;
+        --41)
+            MODEL="gpt-4.1"
+            shift
+            ;;
+        --model)
+            MODEL="$2"
+            shift 2
+            ;;
+        -*)
+            echo "Flag tidak dikenal: $1"
+            echo "Gunakan: --mini, --41, --model <model-id>"
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Determine input: argument, stdin, or interactive
+if [ $# -gt 0 ]; then
+    PROMPT="$*"
+elif [ ! -t 0 ]; then
+    PROMPT=$(cat)
+else
+    # Interactive mode
+    echo "┌─ GPT-4o$([ "$MODEL" != "gpt-4o" ] && echo " / $MODEL") Interactive ─────────────────"
+    echo "│ Ketik prompt, tekan Enter dua kali untuk kirim"
+    echo "│ Ctrl+C untuk keluar"
+    echo "└──────────────────────────────────────────────"
+    echo ""
+    PROMPT=""
+    while IFS= read -r line; do
+        [ -z "$line" ] && break
+        PROMPT+="$line"$'\n'
+    done
+    PROMPT="${PROMPT%$'\n'}"
+    if [ -z "$PROMPT" ]; then
+        echo "Prompt kosong, keluar."
+        exit 0
+    fi
+fi
+
+# Escape JSON string
+escape_json() {
+    python3 -c "import json,sys; print(json.dumps(sys.stdin.read())[1:-1])" <<< "$1" 2>/dev/null || {
+        local s="$1"
+        s="${s//\\/\\\\}"
+        s="${s//\"/\\\"}"
+        s="${s//$'\n'/\\n}"
+        s="${s//$'\r'/\\r}"
+        s="${s//$'\t'/\\t}"
+        echo "$s"
+    }
+}
+
+ESCAPED=$(escape_json "$PROMPT")
+
+echo ""
+echo "⏳ Mengirim ke $MODEL..."
+echo ""
+
+RESPONSE=$(curl -s "$API_URL" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $API_KEY" \
+  -d "{
+    \"model\": \"$MODEL\",
+    \"messages\": [{\"role\": \"user\", \"content\": \"$ESCAPED\"}],
+    \"temperature\": 0.7
+  }")
+
+# Parse response
+if echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['choices'][0]['message']['content'])" 2>/dev/null; then
+    echo ""
+elif echo "$RESPONSE" | grep -q '"error"'; then
+    ERR=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['error']['message'])" 2>/dev/null || \
+          echo "$RESPONSE" | grep -oP '"message":\s*"\K[^"]*')
+    echo "Error: $ERR"
+    exit 1
+else
+    echo "Response tidak terduga:"
+    echo "$RESPONSE"
+    exit 1
+fi

@@ -1,0 +1,447 @@
+#!/bin/bash
+# /models Command: Unified Model Selector
+# Displays all available AI models (Claude, Gemini, Mistral, Grok, etc)
+# Usage: /models (via hook) or model-selector (direct)
+
+set -e
+
+readonly CLAUDE_MODELS=(
+  "claude-opus-4-7:Opus 4.7 (Most capable, slower)"
+  "claude-sonnet-4-6:Sonnet 4.6 (Balanced, recommended)"
+  "claude-haiku-4-5-20251001:Haiku 4.5 (Fast, current)"
+)
+
+readonly GEMINI_MODELS=(
+  "gemini-2.0-flash:Gemini 2.0 Flash (Free tier, fast)"
+  "gemini-1.5-pro:Gemini 1.5 Pro (More capable)"
+)
+
+readonly MISTRAL_MODELS=(
+  "mistral-large:Mistral Large (Open weights, capable)"
+  "mistral-medium:Mistral Medium (Balanced)"
+)
+
+readonly GROK_MODELS=(
+  "grok-2:Grok 2 (Twitter/X model, experimental)"
+)
+
+readonly OTHER_MODELS=(
+  "openai-gpt4o:OpenAI GPT-4o (Flagship, multimodal)"
+  "openai-gpt41:OpenAI GPT-4.1 (Latest, more capable)"
+  "openai-gpt4o-mini:OpenAI GPT-4o Mini (Fast, cheap)"
+)
+
+readonly OR_FREE_MODELS=(
+  "or-deepseek:DeepSeek V4 Flash [FREE] via OpenRouter"
+  "or-gemma31b:Google Gemma 4 31B [FREE] via OpenRouter"
+  "or-nvidia120b:Nvidia Nemotron 120B [FREE] via OpenRouter"
+)
+
+readonly OR_PAID_MODELS=(
+  "or-deepseek-pro:DeepSeek V4 Pro [\$0.44/1M] via OpenRouter"
+  "or-mistral:Mistral Small [\$0.15/1M] via OpenRouter"
+  "or-qwen:Qwen 3.6 Flash [\$0.19/1M] via OpenRouter"
+  "or-gemini-flash:Gemini 3.1 Flash Lite [\$0.25/1M] via OpenRouter"
+)
+
+readonly QWEN_MODELS=(
+  "qwen-turbo:Qwen Turbo — Balanced, recommended ⭐"
+  "qwen-plus:Qwen Plus — Enhanced performance"
+  "qwen-max:Qwen Max — Most capable, reasoning terbaik"
+)
+
+readonly KIMI_MODELS=(
+  "kimi-k2:Kimi K2 [via OpenRouter] — 128K context, multilingual"
+  "kimi-latest:Kimi Latest [via OpenRouter] — Versi terbaru"
+  "kimi-k2-thinking:Kimi K2 Thinking [via OpenRouter] — Deep reasoning"
+)
+
+# Display menu with all models
+show_menu() {
+  echo ""
+  echo "╔════════════════════════════════════════════════════════════╗"
+  echo "║              /models - UNIFIED MODEL SELECTOR              ║"
+  echo "║         All AI Models Available for Switch                 ║"
+  echo "╚════════════════════════════════════════════════════════════╝"
+  echo ""
+
+  local idx=1
+
+  echo "📘 ANTHROPIC CLAUDE (Primary):"
+  for model in "${CLAUDE_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🔄 GOOGLE GEMINI (Fallback/Free Tier):"
+  for model in "${GEMINI_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🌐 MISTRAL (Open Weights):"
+  for model in "${MISTRAL_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🤖 GROK (Experimental):"
+  for model in "${GROK_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "⚙️  OTHER PROVIDERS (OpenAI):"
+  for model in "${OTHER_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🆓 OPENROUTER — FREE MODELS:"
+  for model in "${OR_FREE_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "💰 OPENROUTER — PAID (murah):"
+  for model in "${OR_PAID_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🔮 QWEN (Alibaba Cloud — Direct API):"
+  for model in "${QWEN_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "🌙 KIMI (Moonshot AI via OpenRouter):"
+  for model in "${KIMI_MODELS[@]}"; do
+    IFS=':' read -r id name <<< "$model"
+    echo "  [$idx] $name"
+    ((idx++))
+  done
+
+  echo ""
+  echo "  [0] Cancel"
+  echo ""
+}
+
+# Parse selection and return model ID
+get_selection() {
+  local choice=$1
+  local idx=1
+
+  # Check Claude models
+  for model in "${CLAUDE_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Gemini models
+  for model in "${GEMINI_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Mistral models
+  for model in "${MISTRAL_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Grok models
+  for model in "${GROK_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Other models
+  for model in "${OTHER_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check OpenRouter Free models
+  for model in "${OR_FREE_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check OpenRouter Paid models
+  for model in "${OR_PAID_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Qwen models
+  for model in "${QWEN_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  # Check Kimi models
+  for model in "${KIMI_MODELS[@]}"; do
+    if [ "$choice" -eq "$idx" ]; then
+      IFS=':' read -r id name <<< "$model"
+      echo "$id"
+      return 0
+    fi
+    ((idx++))
+  done
+
+  return 1
+}
+
+# Main execution
+main() {
+  # Support argument-based selection: m 4 → select Gemini directly
+  local choice="${1:-}"
+
+  if [ -z "$choice" ]; then
+    # Interactive mode (no argument)
+    show_menu
+    read -p "Pilih model (0-25): " choice
+  fi
+
+  if [ "$choice" = "0" ]; then
+    echo "❌ Cancelled."
+    exit 0
+  fi
+
+  if ! model=$(get_selection "$choice"); then
+    echo "❌ Invalid selection."
+    exit 1
+  fi
+
+  # Route by provider
+  if [[ "$model" == "claude"* ]]; then
+    echo ""
+    echo "✅ Model selected: $model"
+    echo "📝 Cara switch di Claude Code:"
+    echo "   Ketik /model di prompt → pilih model"
+    echo "   atau tambah --model $model saat launch"
+    echo ""
+    export SELECTED_MODEL="$model"
+
+  elif [[ "$model" == "gemini"* ]]; then
+    echo ""
+    echo "🔄 Switching to Google Gemini..."
+    echo ""
+    echo "✅ Model selected: $model"
+    echo "📝 Usage:"
+    echo "   gemini \"your prompt\""
+    echo "   cat file.md | gemini"
+    echo "   gemini --flash   (Gemini 2.0 Flash)"
+    echo "   gemini --pro     (Gemini 1.5 Pro)"
+    echo ""
+    echo "📌 Setup OAuth:"
+    echo "   gemini-oauth-setup"
+    echo "   (Browser akan terbuka untuk login Google)"
+    echo ""
+    export SELECTED_MODEL="$model"
+
+    # Offer context handoff
+    read -p "Copy context sesi ini ke clipboard? [Y/n]: " _handoff_choice
+    _handoff_choice="${_handoff_choice:-Y}"
+    if [[ "$_handoff_choice" =~ ^[Yy]$ ]]; then
+      $HOME/.claude/bin/context-handoff
+    fi
+
+  elif [[ "$model" == "openai-gpt41" ]]; then
+    echo ""
+    echo "🤖 Switching to OpenAI GPT-4.1..."
+    echo ""
+    echo "✅ Model selected: GPT-4.1 (Latest)"
+    echo "📝 Usage: gpt4-ask --model gpt-4.1 \"your prompt\""
+    echo "   atau: cat file.md | gpt4-ask --model gpt-4.1"
+    echo "   shortcut: gpt4-ask --41 \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="openai-gpt41"
+
+  elif [[ "$model" == "openai-gpt4o-mini" ]]; then
+    echo ""
+    echo "🤖 Switching to OpenAI GPT-4o Mini..."
+    echo ""
+    echo "✅ Model selected: GPT-4o Mini (Fast)"
+    echo "📝 Usage: gpt4-ask --mini \"your prompt\""
+    echo "   atau: cat file.md | gpt4-ask --mini"
+    echo ""
+    export SELECTED_MODEL="openai-gpt4o-mini"
+
+  elif [[ "$model" == "openai-gpt4o" ]]; then
+    echo ""
+    echo "🤖 Switching to OpenAI GPT-4o..."
+    echo ""
+    echo "✅ Model selected: GPT-4o (Flagship)"
+    echo "📝 Usage: gpt4-ask \"your prompt\""
+    echo "   atau: cat file.md | gpt4-ask"
+    echo "   atau: gpt4-ask  (interactive mode)"
+    echo ""
+    export SELECTED_MODEL="openai-gpt4o"
+
+  elif [[ "$model" == "or-deepseek" ]]; then
+    echo ""
+    echo "🆓 OpenRouter → DeepSeek V4 Flash (FREE)"
+    echo "✅ Model selected: deepseek/deepseek-v4-flash:free"
+    echo "📝 Usage: or-ask \"your prompt\""
+    echo "   atau: or-ask --deepseek \"your prompt\""
+    echo "   atau: cat file.md | or-ask"
+    echo ""
+    export SELECTED_MODEL="or-deepseek"
+
+  elif [[ "$model" == "or-gemma31b" ]]; then
+    echo ""
+    echo "🆓 OpenRouter → Google Gemma 4 31B (FREE)"
+    echo "✅ Model selected: google/gemma-4-31b-it:free"
+    echo "📝 Usage: or-ask --gemma \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-gemma31b"
+
+  elif [[ "$model" == "or-nvidia120b" ]]; then
+    echo ""
+    echo "🆓 OpenRouter → Nvidia Nemotron 120B (FREE)"
+    echo "✅ Model selected: nvidia/nemotron-3-super-120b-a12b:free"
+    echo "📝 Usage: or-ask --nvidia \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-nvidia120b"
+
+  elif [[ "$model" == "or-deepseek-pro" ]]; then
+    echo ""
+    echo "💰 OpenRouter → DeepSeek V4 Pro (\$0.44/1M token)"
+    echo "✅ Model selected: deepseek/deepseek-v4-pro"
+    echo "📝 Usage: or-ask --model deepseek/deepseek-v4-pro \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-deepseek-pro"
+
+  elif [[ "$model" == "or-mistral" ]]; then
+    echo ""
+    echo "💰 OpenRouter → Mistral Small (\$0.15/1M token)"
+    echo "✅ Model selected: mistralai/mistral-small-2603"
+    echo "📝 Usage: or-ask --mistral \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-mistral"
+
+  elif [[ "$model" == "or-qwen" ]]; then
+    echo ""
+    echo "💰 OpenRouter → Qwen 3.6 Flash (\$0.19/1M token)"
+    echo "✅ Model selected: qwen/qwen3.6-flash"
+    echo "📝 Usage: or-ask --qwen \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-qwen"
+
+  elif [[ "$model" == "or-gemini-flash" ]]; then
+    echo ""
+    echo "💰 OpenRouter → Gemini 3.1 Flash Lite (\$0.25/1M token)"
+    echo "✅ Model selected: google/gemini-3.1-flash-lite"
+    echo "📝 Usage: or-ask --model google/gemini-3.1-flash-lite \"your prompt\""
+    echo ""
+    export SELECTED_MODEL="or-gemini-flash"
+
+  elif [[ "$model" == "qwen"* ]]; then
+    echo ""
+    echo "🔮 Switching to Qwen (Alibaba Cloud DashScope)..."
+    echo ""
+    echo "✅ Model selected: $model"
+    echo "📝 Usage:"
+    echo "   qwen \"your prompt\""
+    echo "   cat file.md | qwen"
+    echo "   qwen --turbo \"balanced query\"  (Qwen Turbo — recommended)"
+    echo "   qwen --plus \"better output\"    (Qwen Plus — enhanced)"
+    echo "   qwen --max \"complex task\"      (Qwen Max — most capable)"
+    echo ""
+    echo "📌 API key sudah configured ✅"
+    echo ""
+    export SELECTED_MODEL="$model"
+
+    # Offer context handoff
+    read -p "Copy context sesi ini ke clipboard? [Y/n]: " _handoff_choice
+    _handoff_choice="${_handoff_choice:-Y}"
+    if [[ "$_handoff_choice" =~ ^[Yy]$ ]]; then
+      $HOME/.claude/bin/context-handoff
+    fi
+
+  elif [[ "$model" == "kimi"* ]]; then
+    REAL_MODEL="moonshotai/$model"
+    echo ""
+    echo "🌙 Switching to Kimi (Moonshot AI via OpenRouter)..."
+    echo ""
+    echo "✅ Model selected: $REAL_MODEL"
+    echo "📝 Usage:"
+    echo "   kimi \"your prompt\""
+    echo "   cat file.md | kimi"
+    echo "   KIMI_MODEL=moonshotai/kimi-k2-thinking kimi \"deep reasoning task\""
+    echo ""
+    export SELECTED_MODEL="$model"
+
+    # Offer context handoff
+    read -p "Copy context sesi ini ke clipboard? [Y/n]: " _handoff_choice
+    _handoff_choice="${_handoff_choice:-Y}"
+    if [[ "$_handoff_choice" =~ ^[Yy]$ ]]; then
+      $HOME/.claude/bin/context-handoff
+    fi
+
+  else
+    echo ""
+    echo "✅ Model selected: $model"
+    echo "⚠️  Belum ada CLI wrapper untuk provider ini."
+    echo ""
+    export SELECTED_MODEL="$model"
+  fi
+
+  # Save selection to file for persistence
+  echo "$model" > ~/.claude/current-model.txt
+
+  echo "💾 Selection saved to: ~/.claude/current-model.txt"
+  echo ""
+}
+
+main "$@"
