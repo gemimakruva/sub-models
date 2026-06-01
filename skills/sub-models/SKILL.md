@@ -14,15 +14,15 @@ The router and config live next to this file.
 
 ## Mode A — No argument: show the menu
 
-When invoked as `/sub-models` with no task, run the selector and show its output.
-Do NOT switch the session model — this skill never changes Claude's own model.
+When invoked as `/sub-models` with no task, list the available models and show
+its output. This is non-interactive (no prompts) and does NOT switch the session
+model — this skill never changes Claude's own model.
 
 ```bash
-"$(dirname "$0")/../../bin/model-selector"
+bash skills/sub-models/menu.sh
 ```
 
-(If unsure of the path, run `model-selector` from PATH after install.) Then tell
-the user they can delegate with: `delegasikan ke <model>: <task>`.
+Then tell the user they can delegate with: `delegasikan ke <model>: <task>`.
 
 ## Mode B — Delegate a task
 

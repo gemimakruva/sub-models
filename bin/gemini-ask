@@ -98,7 +98,7 @@ if [ "$USE_OAUTH" = true ]; then
         exit 1
     fi
 
-    RESPONSE=$(curl -s "$API_URL?key=abc" \
+    RESPONSE=$(curl -s "$API_URL" \
       -H "Authorization: Bearer $ACCESS_TOKEN" \
       -H "Content-Type: application/json" \
       -d "{
@@ -110,7 +110,8 @@ if [ "$USE_OAUTH" = true ]; then
       }")
 else
     # API Key method
-    RESPONSE=$(curl -s "$API_URL?key=$API_KEY" \
+    RESPONSE=$(curl -s "$API_URL" \
+      -H "x-goog-api-key: $API_KEY" \
       -H "Content-Type: application/json" \
       -d "{
         \"contents\": [{
