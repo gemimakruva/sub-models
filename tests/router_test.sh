@@ -50,6 +50,11 @@ assert_contains "$out" "GEMINI args=[--flash halo]" "routes gemini"
 out="$(printf 'from stdin' | bash "$ROUTER" qwen)"
 assert_contains "$out" "QWEN args=[--turbo from stdin]" "reads task from stdin"
 
+# 3b. arg (instruction) + stdin (content): combine, never drop stdin
+out="$(printf 'CONTENT_BODY' | bash "$ROUTER" qwen "INSTRUCTION_HEAD")"
+assert_contains "$out" "INSTRUCTION_HEAD" "arg+stdin keeps the instruction arg"
+assert_contains "$out" "CONTENT_BODY" "arg+stdin keeps stdin content (not dropped)"
+
 # 4. unknown model -> exit 2, lists available
 out="$(bash "$ROUTER" nope "x" 2>&1)"; st=$?
 assert_status 2 "$st" "unknown model exits 2"

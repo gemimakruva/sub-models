@@ -24,12 +24,24 @@ MODEL="${1:-}"
 [ -n "$MODEL" ] || die "usage: router.sh <model> [task]"
 shift || true
 
-# Task from remaining args, else stdin.
+# Task assembly. Read piped stdin only when it is not a terminal AND data is
+# actually ready (`read -t 0` probes without consuming, so an inherited but idle
+# stdin never makes us block). When BOTH args and piped stdin are present,
+# combine them: args are the instruction, stdin is the content. Dropping either
+# silently makes the sub-model hallucinate.
+STDIN_DATA=""
+if [ ! -t 0 ] && read -t 0 2>/dev/null; then
+  STDIN_DATA="$(cat)"
+fi
 if [ "$#" -gt 0 ]; then
   TASK="$*"
+  if [ -n "$STDIN_DATA" ]; then
+    TASK="$TASK"$'\n'"$STDIN_DATA"
+  fi
 else
-  TASK="$(cat)"
+  TASK="$STDIN_DATA"
 fi
+[ -n "$TASK" ] || die "no task given (pass as args or via stdin)"
 
 # Resolve cmd + args from config via python3.
 read_field() {

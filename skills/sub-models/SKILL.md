@@ -46,6 +46,14 @@ Steps:
    ```bash
    cat somefile.md | bash skills/sub-models/router.sh <model>
    ```
+
+   You may also give the instruction as an argument AND the content via stdin —
+   the router combines them (instruction first, then content). Neither is
+   dropped:
+
+   ```bash
+   bash skills/sub-models/router.sh <model> "Summarize this in 3 bullets" < somefile.md
+   ```
 4. Use the captured output to continue the work. Briefly tell the user which
    model you delegated to and summarize/insert the result.
 
